@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>おみくじ</title>
+  <style>
+    :root {
+      --bg: #fffaf2;
+      --card: #ffffff;
+      --text: #333;
+      --accent: #c81e1e;
+      --muted: #777;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN",
+                   "Noto Sans JP", Meiryo, sans-serif;
+      background: radial-gradient(circle at 20% 10%, #fff3e0, #fffaf2 60%);
+      color: var(--text);
+    }
+    .container {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-height: 100%;
+      box-sizing: border-box;
+    }
+    header {
+      text-align: center;
+    }
+    h1 {
+      margin: 8px 0 0;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+      padding: 20px;
+    }
+    .omikuji-box {
+      border: 3px solid var(--accent);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+      background:
+        linear-gradient(90deg, transparent 0 16px, rgba(200,30,30,0.08) 16px 18px, transparent 18px) repeat-x 0 0/28px 6px,
+        linear-gradient(0deg, transparent 0 16px, rgba(200,30,30,0.08) 16px 18px, transparent 18px) repeat-y 0 0/6px 28px,
+        #fff;
+    }
+    .result-rank {
+      font-size: 2rem;
+      font-weight: 900;
+      color: var(--accent);
+      margin: 6px 0 8px;
+    }
+    .result-message { margin: 0; }
+    .meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 16px;
+      font-size: 0.95rem;
+    }
+    .meta div {
+      background: #fff7f7;
+      border: 1px dashed #f0b5b5;
+      padding: 10px;
+      border-radius: 8px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 16px;
+    }
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 18px;
+      font-weight: 700;
+      cursor: pointer;
+      color: white;
+      background: linear-gradient(135deg, #ff4b4b, #c81e1e);
+      box-shadow: 0 6px 16px rgba(200,30,30,0.25);
+      transition: transform .05s ease, filter .2s ease;
+    }
+    button:active { transform: translateY(1px) scale(0.995); }
+    .share {
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      box-shadow: 0 6px 16px rgba(29,78,216,0.25);
+    }
+    .history {
+      display: none;
+      margin-top: 8px;
+      font-size: 0.95rem;
+    }
+    .history ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+    footer {
+      margin-top: auto;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="sub">今日の運勢を占おう</div>
+      <h1>おみくじ</h1>
+    </header>
+
+    <section class="card">
+      <div class="omikuji-box" id="box" aria-live="polite">
+        <div class="result-rank" id="rank">—</div>
+        <p class="result-message" id="message">「ひく」を押してね</p>
+        <div class="meta">
+          <div><strong>ラッキーアイテム：</strong><span id="item">—</span></div>
+          <div><strong>ラッキーカラー：</strong><span id="color">—</span></div>
+          <div><strong>恋愛：</strong><span id="love">—</span></div>
+          <div><strong>仕事・学業：</strong><span id="work">—</span></div>
+        </div>
+        <div class="actions">
+          <button id="draw">おみくじを ひく</button>
+          <button class="share" id="share">結果をシェア</button>
+          <button id="toggleHistory">履歴</button>
+        </div>
+        <div class="history" id="history" aria-hidden="true">
+          <strong>今日の履歴</strong>
+          <ul id="historyList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <footer>© 2026 Omikuji • 良い一日を！</footer>
+  </div>
+
+  <script>
+    // --------- データ定義 ---------
+    const ranks = [
+      { name: "大吉", weight: 8,  msg: "最高の運気。思い切って挑戦を！" },
+      { name: "中吉", weight: 14, msg: "良い流れ。丁寧に積み上げれば吉。" },
+      { name: "小吉", weight: 22, msg: "小さな幸運。基本を大切に。" },
+      { name: "吉",   weight: 26, msg: "安定運。焦らず着実に。" },
+      { name: "末吉", weight: 18, msg: "変化の兆し。準備を怠らず。" },
+      { name: "凶",   weight: 10, msg: "慎重に。無理せず整える日。" },
+      { name: "大凶", weight: 2,  msg: "足元を固める好機。安全第一で。" }
+    ];
+    const items = ["扇子","お茶","万年筆","スニーカー","ハンカチ","和菓子","コーヒー","植物","本","腕時計","ノート","マグカップ"];
+    const colors = ["赤","青","緑","黄色","紫","白","黒","橙","水色","桃色","紺","金","銀"];
+    const loveTips = [
+      "素直な一言が吉。感謝を伝えよう。","聞き役に徹すると距離が縮まる。",
+      "身だしなみを整えると好印象。","約束は小さく守るほど信頼に。"
+    ];
+    const workTips = [
+      "朝一の15分で段取りを固めよう。","報連相を意識するとミス減。",
+      "ToDoは3つに絞ると成果UP。","見直しで品質向上。焦らず確実に。"
+    ];
+
+    // --------- ユーティリティ ---------
+    const pickWeighted = (arr) => {
+      const total = arr.reduce((s,a) => s + a.weight, 0);
+      let r = Math.random() * total;
+      for (const a of arr) {
+        if ((r -= a.weight) < 0) return a;
+      }
+      return arr[arr.length - 1];
+    };
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+    // --------- 履歴（同日内で保持） ---------
+    const todayKey = (() => {
+      const d = new Date();
+      return `omikuji-${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+    })();
+    const loadHistory = () => JSON.parse(localStorage.getItem(todayKey) || "[]");
+    const saveHistory = (h) => localStorage.setItem(todayKey, JSON.stringify(h));
+
+    // --------- 描画 ---------
+    const rankEl = document.getElementById("rank");
+    const msgEl = document.getElementById("message");
+    const itemEl = document.getElementById("item");
+    const colorEl = document.getElementById("color");
+    const loveEl = document.getElementById("love");
+    const workEl = document.getElementById("work");
+    const historyEl = document.getElementById("history");
+    const historyList = document.getElementById("historyList");
+
+    function render(result) {
+      rankEl.textContent = result.rank;
+      msgEl.textContent = result.message;
+      itemEl.textContent = result.item;
+      colorEl.textContent = result.color;
+      loveEl.textContent = result.love;
+      workEl.textContent = result.work;
+      addHistory(result);
+    }
+
+    function addHistory(result) {
+      const li = document.createElement("li");
+      li.textContent = `${result.rank}｜${result.item}｜${result.color}`;
+      historyList.prepend(li);
+
+      const h = loadHistory();
+      h.push(result);
+      saveHistory(h);
+    }
+
+    function renderSavedHistory() {
+      const h = loadHistory();
+      historyList.innerHTML = "";
+      h.forEach(r => {
+        const li = document.createElement("li");
+        li.textContent = `${r.rank}｜${r.item}｜${r.color}`;
+        historyList.prepend(li);
+      });
+    }
+
+    // --------- 動作 ---------
+    document.getElementById("draw").addEventListener("click", () => {
+      const r = pickWeighted(ranks);
+      const result = {
+        rank: r.name,
+        message: r.msg,
+        item: pick(items),
+        color: pick(colors),
+        love: pick(loveTips),
+        work: pick(workTips),
+        time: Date.now()
+      };
+      // 小さな演出
+      const box = document.getElementById("box");
+      box.animate([{ transform: "scale(1)" }, { transform: "scale(1.02)" }, { transform: "scale(1)" }], { duration: 180, easing: "ease-out" });
+      render(result);
+    });
+
+    // シェア（Web Share API対応）
+    document.getElementById("share").addEventListener("click", async () => {
+      const text = `今日の運勢：${rankEl.textContent}\n${msgEl.textContent}\nラッキー：${itemEl.textContent}／${colorEl.textContent}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "おみくじ", text });
+        } catch {}
+      } else {
+        await navigator.clipboard.writeText(text);
+        alert("結果をクリップボードにコピーしました！");
+      }
+    });
+
+    // 履歴表示
+    document.getElementById("toggleHistory").addEventListener("click", () => {
+      const shown = historyEl.style.display === "block";
+      if (!shown) renderSavedHistory();
+      historyEl.style.display = shown ? "none" : "block";
+      historyEl.setAttribute("aria-hidden", shown ? "true" : "false");
+    });
+
+    // 初期化：当日履歴あれば読み込み
+    renderSavedHistory();
+  </script>
+</body>
+</html>
